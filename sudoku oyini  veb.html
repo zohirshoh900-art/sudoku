@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sudoku yechuvchi</title>
+<meta name="claude:search" content="Sudoku o'yini va yechuvchi. Har safar tasodifiy sudoku chiqadi, bo'sh kataklarga raqam kiritasiz, 5 ta xato qilish mumkin. Yangi sudoku tugmasi, maslahat va yechimni ko'rsatish bor. Chapda C++ backtracking kodi ko'rsatilgan.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;700&family=Space+Grotesk:wght@700&display=swap">
+<style>
+/* bitta ustun: sarlavha, katakcha, tugmalar, kod */
+:root{--bg:#f4f6fa;--cell:#fff;--alt:#e9eef6;--fg:#172033;--mut:#5b667a;--line:#a9b3c5;--acc:#1457b8;--on:#fff;--bad:#b3261e;--badbg:#fde2df;--sel:#cfe0fb;--ok:#1b7a43}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10141d;--cell:#181e2a;--alt:#202838;--fg:#e8ecf4;--mut:#9aa6bb;--line:#4a566c;--acc:#7db0ff;--on:#0c1422;--bad:#ff9a90;--badbg:#4a2020;--sel:#2b4368;--ok:#6fd49a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#10141d;--cell:#181e2a;--alt:#202838;--fg:#e8ecf4;--mut:#9aa6bb;--line:#4a566c;--acc:#7db0ff;--on:#0c1422;--bad:#ff9a90;--badbg:#4a2020;--sel:#2b4368;--ok:#6fd49a;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 Inter,system-ui,sans-serif;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px}
+main{width:100%;max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+h1{font:700 30px/1.15 "Space Grotesk",system-ui,sans-serif;margin:0}
+p{margin:0;color:var(--mut)}
+#grid{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));border:2px solid var(--fg);aspect-ratio:1;width:100%}
+#grid input{width:100%;height:100%;min-width:0;min-height:0;border:0;border-right:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;padding:0;text-align:center;font:700 clamp(17px,5.5vw,24px) Inter,system-ui,sans-serif;background:var(--cell);color:var(--fg);caret-color:transparent}
+#grid input.alt{background:var(--alt)}
+#grid input:nth-child(3n){border-right:2px solid var(--fg)}
+#grid input:nth-child(9n){border-right:0}
+#grid input:nth-child(n+19):nth-child(-n+27),#grid input:nth-child(n+46):nth-child(-n+54){border-bottom:2px solid var(--fg)}
+#grid input:nth-child(n+73){border-bottom:0}
+#grid input.given{color:var(--fg);font-weight:700;cursor:default}
+#grid input.mine{color:var(--acc);font-weight:500}
+#grid input.found{color:var(--ok);font-weight:500}
+#grid input.bad{background:var(--badbg);color:var(--bad)}
+#grid input:focus{background:var(--sel);outline:2px solid var(--acc);outline-offset:-2px}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{font:500 14px Inter,system-ui,sans-serif;padding:10px 14px;border:1px solid var(--line);border-radius:6px;background:var(--cell);color:var(--fg);cursor:pointer;flex:1 1 auto}
+button.main{background:var(--acc);border-color:var(--acc);color:var(--on);font-weight:700}
+button:focus-visible,pre:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#pad{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+#msg{min-height:3em;color:var(--fg)}
+#tries{display:flex;align-items:center;gap:8px;font-weight:500}
+.pip{width:12px;height:12px;border-radius:50%;background:var(--bad);flex:none}
+.pip.off{background:transparent;border:2px solid var(--line)}
+#msg.err{color:var(--bad)}
+pre{overflow-x:auto;background:var(--cell);padding:12px;border-radius:6px;font-size:12px;line-height:1.45}
+ 
+/* keng ekranda: chapda kod, o'ngda o'yin; telefonda: avval o'yin, keyin kod */
+.page{display:flex;flex-direction:column;gap:28px;max-width:1100px;margin:0 auto}
+.code{min-width:0;width:100%;max-width:460px;margin:0 auto}
+h2{font:700 18px "Space Grotesk",system-ui,sans-serif;margin:0 0 10px}
+.code pre{margin:0}
+@media (min-width:820px){
+  .page{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,440px);align-items:start}
+  .code{order:-1;max-width:none}
+  .code pre{max-height:calc(100vh - 100px);overflow:auto}
+}
+</style>
+</head>
+<body>
+<div class="page">
+<main>
+<h1>Sudoku yechuvchi</h1>
+<p>Har safar yangi tasodifiy sudoku chiqadi. Qalin raqamlar berilgan, ularni o‘zgartirib bo‘lmaydi. Bo‘sh kataklarni o‘zingiz to‘ldiring. Noto‘g‘ri raqam kiritsangiz urinish kamayadi, jami 5 ta urinish bor.</p>
+<div id="tries" aria-live="polite"></div>
+<div id="grid"></div>
+<div id="pad" class="row"></div>
+<div class="row">
+<button class="main" id="newgame">Yangi sudoku</button>
+<button id="hint">Maslahat</button>
+<button id="clear">Tozalash</button>
+<button id="solve">Yechimni ko‘rsat</button>
+</div>
+<p id="msg" role="status"></p>
+</main>
+<section class="code" aria-label="C++ kodi">
+<h2>sudoku.cpp</h2>
+<pre tabindex="0"><code>#include &lt;iostream&gt;
+using namespace std;
+
+int a[9][9];   // sudoku maydoni, 0 = bo'sh katak
+
+// (r, c) katakka x raqamini qo'yish mumkinmi?
+bool check(int r, int c, int x) {
+    // qator va ustunni tekshirish
+    for (int i = 0; i &lt; 9; i++)
+        if (a[r][i] == x || a[i][c] == x)
+            return false;
+
+    // 3x3 blokni tekshirish
+    for (int i = 0; i &lt; 3; i++)
+        for (int j = 0; j &lt; 3; j++)
+            if (a[r/3*3 + i][c/3*3 + j] == x)
+                return false;
+
+    return true;
+}
+
+// Sudokuni yechish (backtracking)
+bool solve() {
+    for (int i = 0; i &lt; 9; i++)
+        for (int j = 0; j &lt; 9; j++)
+            if (a[i][j] == 0) {              // bo'sh katak topildi
+                for (int x = 1; x &lt;= 9; x++)
+                    if (check(i, j, x)) {
+                        a[i][j] = x;         // sinab ko'ramiz
+                        if (solve()) return true;
+                        a[i][j] = 0;         // bo'lmadi, qaytaramiz
+                    }
+                return false;                // hech bir raqam mos kelmadi
+            }
+    return true;                             // bo'sh katak qolmadi
+}
+
+int main() {
+    // 81 ta sonni o'qish
+    for (int i = 0; i &lt; 9; i++)
+        for (int j = 0; j &lt; 9; j++)
+            cin &gt;&gt; a[i][j];
+
+    if (solve()) {
+        for (int i = 0; i &lt; 9; i++) {
+            for (int j = 0; j &lt; 9; j++)
+                cout &lt;&lt; a[i][j] &lt;&lt; " ";
+            cout &lt;&lt; endl;
+        }
+    } else {
+        cout &lt;&lt; "Yechim topilmadi";
+    }
+}</code></pre>
+</section>
+</div>
+<script>
+function allowed(a,p,x){
+  const r=p/9|0,c=p%9;
+  for(let i=0;i<9;i++){
+    const q=r*9+i,s=i*9+c,b=(r-r%3+(i/3|0))*9+c-c%3+i%3;
+    if((q!==p&&a[q]===x)||(s!==p&&a[s]===x)||(b!==p&&a[b]===x))return false;
+  }
+  return true;
+}
+function shuffle(a){for(let i=a.length-1;i>0;i--){const j=Math.random()*(i+1)|0;[a[i],a[j]]=[a[j],a[i]];}return a;}
+// Eng kam varianti bor katakni tanlaydi (backtracking)
+function pick(a){
+  let best=-1,opts=null;
+  for(let p=0;p<81;p++)if(!a[p]){
+    const o=[];for(let x=1;x<=9;x++)if(allowed(a,p,x))o.push(x);
+    if(!opts||o.length<opts.length){best=p;opts=o;if(o.length<2)break;}
+  }
+  return [best,opts];
+}
+// Tasodifiy to'liq sudoku yaratadi
+function makeSolution(){
+  const a=Array(81).fill(0);
+  (function go(){
+    const [p,o]=pick(a);
+    if(p<0)return true;
+    for(const x of shuffle(o)){a[p]=x;if(go())return true;a[p]=0;}
+    return false;
+  })();
+  return a;
+}
+// Yechimlar sonini sanaydi (2 tagacha)
+function countSolutions(start){
+  const a=start.slice();let n=0;
+  (function go(){
+    const [p,o]=pick(a);
+    if(p<0){n++;return;}
+    for(const x of o){a[p]=x;go();a[p]=0;if(n>1)return;}
+  })();
+  return n;
+}
+// Raqamlarni birma-bir olib tashlaydi, yechim yagona bo'lib qolsa bas
+function makePuzzle(sol,clues){
+  const pz=sol.slice();let left=81;
+  for(const p of shuffle([...Array(81).keys()])){
+    if(left<=clues)break;
+    const v=pz[p];pz[p]=0;
+    if(countSolutions(pz)===1)left--;else pz[p]=v;
+  }
+  return pz;
+}
+
+const MAXTRIES=5,CLUES=30;
+const grid=document.getElementById('grid'),msg=document.getElementById('msg'),triesEl=document.getElementById('tries');
+const cells=[];let last=0,sol=[],given=[],tries=MAXTRIES,over=false;
+
+for(let p=0;p<81;p++){
+  const e=document.createElement('input');
+  e.id='c'+p;e.inputMode='none';e.autocomplete='off';
+  e.setAttribute('aria-label',((p/9|0)+1)+'-qator, '+(p%9+1)+'-ustun');
+  if(((p/27|0)+(p%9/3|0))%2)e.classList.add('alt');
+  e.onfocus=()=>last=p;
+  e.onkeydown=k=>{
+    const move={ArrowLeft:-1,ArrowRight:1,ArrowUp:-9,ArrowDown:9}[k.key];
+    if(move){k.preventDefault();const n=p+move;if(n>=0&&n<81)cells[n].focus();}
+    else if(/^[1-9]$/.test(k.key)){k.preventDefault();put(p,k.key);if(p<80)cells[p+1].focus();}
+    else if(['0','.',' ','Backspace','Delete'].includes(k.key)){k.preventDefault();put(p,'');}
+  };
+  e.oninput=()=>{const v=(e.value.match(/[1-9]/g)||['']).pop();e.value=given[p]?String(sol[p]):e.value;put(p,v);};
+  grid.append(e);cells.push(e);
+}
+
+function say(t,err){msg.textContent=t;msg.className=err?'err':'';}
+function showTries(){
+  let h='<span>Urinishlar:</span>';
+  for(let i=0;i<MAXTRIES;i++)h+='<span class="pip'+(i<tries?'':' off')+'"></span>';
+  triesEl.innerHTML=h+'<span>'+tries+' / '+MAXTRIES+'</span>';
+}
+function lock(){cells.forEach(e=>e.readOnly=true);}
+function reveal(){
+  cells.forEach((e,p)=>{
+    if(given[p])return;
+    if(e.value!==String(sol[p])){e.value=sol[p];e.className=e.className.replace(/\b(mine|bad)\b/g,'').trim();e.classList.add('found');}
+    e.classList.remove('bad');
+  });
+}
+function checkWin(){
+  if(cells.every((e,p)=>+e.value===sol[p])){over=true;lock();say('Tabriklaymiz, sudoku yechildi! Qolgan urinish: '+tries+'.');return true;}
+  return false;
+}
+function put(p,v){
+  if(over||given[p])return;
+  const e=cells[p];
+  e.value=v;e.classList.remove('found','bad','mine');
+  if(!v){say('');return;}
+  if(+v!==sol[p]){
+    e.classList.add('bad');tries--;showTries();
+    if(tries===0){
+      over=true;reveal();lock();
+      say('Urinishlar tugadi. Yechim ko‘rsatildi. “Yangi sudoku”ni bosing.',true);
+    }else say('Noto‘g‘ri raqam. Qolgan urinish: '+tries+'.',true);
+    return;
+  }
+  e.classList.add('mine');say('');checkWin();
+}
+function newGame(){
+  sol=makeSolution();
+  const pz=makePuzzle(sol,CLUES);
+  given=pz.map(v=>v!==0);
+  cells.forEach((e,p)=>{
+    e.value=pz[p]||'';e.readOnly=given[p];
+    e.classList.remove('bad','mine','found');
+    e.classList.toggle('given',given[p]);
+  });
+  tries=MAXTRIES;over=false;showTries();
+  say('Yangi sudoku tayyor. Omad!');
+  const first=given.indexOf(false);if(first>=0)last=first;
+}
+document.getElementById('newgame').onclick=newGame;
+document.getElementById('clear').onclick=()=>{
+  if(over)return;
+  cells.forEach((e,p)=>{if(!given[p]){e.value='';e.classList.remove('bad','mine','found');}});
+  say('Kiritilgan raqamlar o‘chirildi.');
+};
+document.getElementById('hint').onclick=()=>{
+  if(over)return;
+  const need=p=>!given[p]&&cells[p].value!==String(sol[p]);
+  const list=cells.map((_,p)=>p).filter(need);
+  if(!list.length)return;
+  const p=need(last)?last:list[0];
+  const e=cells[p];e.value=sol[p];e.classList.remove('bad','mine');e.classList.add('found');
+  say(((p/9|0)+1)+'-qator, '+(p%9+1)+'-ustun: '+sol[p]);checkWin();
+};
+document.getElementById('solve').onclick=()=>{
+  if(over)return;
+  over=true;reveal();lock();say('Yechim ko‘rsatildi. Yangi o‘yin uchun “Yangi sudoku”ni bosing.');
+};
+for(const v of ['1','2','3','4','5','6','7','8','9','']){
+  const b=document.createElement('button');b.textContent=v||'⌫';
+  if(!v)b.setAttribute('aria-label','Katakni o‘chirish');
+  b.onclick=()=>put(last,v);document.getElementById('pad').append(b);
+}
+newGame();
+</script>
+
+</body>
+</html>
